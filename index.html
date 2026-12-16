@@ -807,17 +807,29 @@ function giftViewBox(raw) {
 const giftSVG = (d, cls = '') => `<svg viewBox="${giftViewBox(d)}" class="${cls}" role="img" aria-label="Caja de regalo">${giftInner(d)}</svg>`;
 
 /* ---------- Escena: árbol + regalos (viewBox 0 0 400 470) ---------- */
-/* lugares alrededor del tronco (200, 370): primero se llenan todos los de enfrente;
-   los de atrás van al final y solo a los lados, donde se asoman entre las ramas (justo detrás del tronco quedarían tapados) */
+/* lugares sobre toda la plataforma de nieve (elipse con centro 200, 394). Cada regalo nuevo va al lugar más
+   alejado de los que ya hay, así quedan repartidos por toda la nieve. Detrás del árbol solo a los lados, donde se ven. */
 const SLOTS = (() => {
-  const out = [], ring = (rx, ry, w0, w1, angs) => angs.forEach(a => {
-    const r = a * Math.PI / 180, f = Math.sin(r), w = w0 + (w1 - w0) * (f + 1) / 2;
-    out.push([200 + rx * Math.cos(r), 370 + ry * f, Math.round(w), f < -.05]);
-  });
-  ring(52, 13, 50, 78, [90, 30, 150]);
-  ring(112, 24, 50, 66, [62, 118, 8, 172, -40, 220]);
-  ring(160, 36, 46, 60, [78, 102, 40, 140, 12, 168, -16, 196]);
-  return [...out.filter(s => !s[3]), ...out.filter(s => s[3])];
+  const c = [];
+  for (let y = 362; y <= 434; y += 12) for (let x = 22; x <= 378; x += 22) {
+    const ex = (x - 200) / 184, ey = (y - 396) / 40;
+    if (ex * ex + ey * ey > 1) continue;
+    const back = y < 374;
+    if (back && Math.abs(x - 200) < 128) continue; // quedaría tapado por las ramas
+    c.push([x, y, back]);
+  }
+  const out = [], used = c.map(() => false), d = c.map(() => Infinity);
+  let cur = c.reduce((b, p, i) => Math.hypot(p[0] - 200, (p[1] - 412) * 2.6) < Math.hypot(c[b][0] - 200, (c[b][1] - 412) * 2.6) ? i : b, 0);
+  for (let n = 0; n < c.length; n++) {
+    used[cur] = true;
+    const [x, y, back] = c[cur];
+    out.push([x, y, Math.round(46 + (y - 362) / 72 * 22), back]);
+    c.forEach((p, i) => { d[i] = Math.min(d[i], Math.hypot(p[0] - x, (p[1] - y) * 2.6)); });
+    let best = -1, bs = -1;
+    c.forEach((p, i) => { if (used[i]) return; const sc = d[i] * (p[2] ? .6 : 1) + p[1] * .05; if (sc > bs) { bs = sc; best = i; } });
+    cur = best;
+  }
+  return out;
 })();
 /* lugares para n regalos: nunca se esconde ninguno. Cuando no caben en el piso, los nuevos se apilan
    encima de los de enfrente, cada piso un poco más chico. Cada lugar: [x, base, ancho, atrás, orden de dibujo] */
