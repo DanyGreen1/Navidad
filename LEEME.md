@@ -2,11 +2,13 @@
 
 Cada persona decora su árbol, comparte el enlace en sus historias o en su biografía, y sus contactos decoran una caja de regalo con un mensaje de hasta 1000 caracteres. Solo la persona dueña del árbol puede abrir los regalos.
 
-En línea: https://arbol-de-regalos.web.app (también en https://danygreen1.github.io/Navidad/)
+En línea: https://arbol-de-regalos.vercel.app (también en https://arbol-de-regalos.web.app y https://danygreen1.github.io/Navidad/).
+Los enlaces que se comparten siempre usan la dirección de Vercel, porque ahí cada árbol tiene su propia vista previa.
 
 ## Cómo está armado
 
-- **Página:** un solo archivo, `index.html`, publicado con GitHub Pages.
+- **Página:** un solo archivo, `index.html`. Se publica en Vercel (proyecto `arbol-de-regalos`, se actualiza solo al subir al repo Navidad), Firebase Hosting y GitHub Pages.
+- **Vista previa de cada árbol:** la dueña guarda en Firestore (`previews/{id}`) una imagen de su árbol al verlo, y se renueva al redecorar o al llegar regalos. En Vercel, `api/arbol.js` sirve `/?t=ID` con el título y la imagen de ese árbol, y `api/og.js` entrega la imagen. La dirección para compartir está en `SHARE_BASE`, al inicio del script.
 - **Datos:** Cloud Firestore del proyecto de Firebase `arbol-de-regalos` (plan Spark, gratis).
   Los datos de conexión están al inicio del script de `index.html` (`FIREBASE`). No son secretos: la seguridad está en las reglas.
 - **Reglas de seguridad:** `firestore.rules`. Si las cambias, pégalas en Firebase console > Firestore > Reglas y presiona *Publicar*.
@@ -29,4 +31,5 @@ Si dejas vacíos los datos de `FIREBASE`, funciona en modo demostración: todo s
 ## Publicar cambios
 
 - **Firebase Hosting:** desde esta carpeta, `npx firebase-tools deploy --only hosting` (usa `firebase.json` y `.firebaserc`).
-- **GitHub Pages:** se publica solo al subir los cambios al repo Navidad.
+- **Vercel y GitHub Pages:** se publican solos al subir los cambios al repo Navidad.
+- **Reglas:** `npx firebase-tools deploy --only firestore:rules`.
