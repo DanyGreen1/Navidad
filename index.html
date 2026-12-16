@@ -807,21 +807,37 @@ function giftViewBox(raw) {
 const giftSVG = (d, cls = '') => `<svg viewBox="${giftViewBox(d)}" class="${cls}" role="img" aria-label="Caja de regalo">${giftInner(d)}</svg>`;
 
 /* ---------- Escena: árbol + regalos (viewBox 0 0 400 470) ---------- */
-/* lugares alrededor del tronco (200, 370): primero los de enfrente, luego rodeándolo; los de atrás quedan bajo las ramas */
+/* lugares alrededor del tronco (200, 370): primero se llenan todos los de enfrente;
+   los de atrás van al final y solo a los lados, donde se asoman entre las ramas (justo detrás del tronco quedarían tapados) */
 const SLOTS = (() => {
   const out = [], ring = (rx, ry, w0, w1, angs) => angs.forEach(a => {
     const r = a * Math.PI / 180, f = Math.sin(r), w = w0 + (w1 - w0) * (f + 1) / 2;
     out.push([200 + rx * Math.cos(r), 370 + ry * f, Math.round(w), f < -.05]);
   });
-  ring(52, 13, 50, 78, [90, 30, 150, -28, 208]);
+  ring(52, 13, 50, 78, [90, 30, 150]);
   ring(112, 24, 50, 66, [62, 118, 8, 172, -40, 220]);
-  ring(160, 36, 46, 60, [78, 102, 40, 140, 12, 168]);
-  return out;
+  ring(160, 36, 46, 60, [78, 102, 40, 140, 12, 168, -16, 196]);
+  return [...out.filter(s => !s[3]), ...out.filter(s => s[3])];
 })();
+/* lugares para n regalos: nunca se esconde ninguno. Cuando no caben en el piso, los nuevos se apilan
+   encima de los de enfrente, cada piso un poco más chico. Cada lugar: [x, base, ancho, atrás, orden de dibujo] */
+function slotsFor(n) {
+  const out = SLOTS.slice(0, n).map(s => [...s, s[1]]);
+  const front = SLOTS.filter(s => !s[3]), top = front.map(s => [s[0], s[1], s[2]]);
+  for (let k = out.length, lvl = 1; k < n; lvl++) {
+    for (let j = 0; j < front.length && k < n; j++, k++) {
+      const [x, base, w] = top[j], nw = Math.max(20, Math.round(w * .78)), jit = ((j * 7 + lvl * 3) % 5 - 2) * 2.2;
+      const nb = base - w * .66; // se apoya sobre la caja de abajo
+      top[j] = [x + jit, nb, nw];
+      out.push([x + jit, nb, nw, false, front[j][1] + lvl * .01]);
+    }
+  }
+  return out;
+}
 /* o.drop: 'all' caen todos en cascada, 'last' solo el más nuevo, un número: los que llegaron desde ese índice */
 function sceneSVG(tree, gifts, o = {}) {
-  const off = Math.max(0, gifts.length - SLOTS.length), shown = gifts.slice(off);
-  const order = SLOTS.map((s, i) => [s, shown[i], i]).filter(x => x[1]).sort((a, b) => a[0][1] - b[0][1]);
+  const off = 0, shown = gifts;
+  const order = slotsFor(gifts.length).map((s, i) => [s, shown[i], i]).sort((a, b) => a[0][4] - b[0][4]);
   const from = o.drop === 'last' ? gifts.length - 1 : typeof o.drop === 'number' ? o.drop : Infinity;
   const gift = ([cx, base, w], g, i) => {
     const dr = o.drop === 'all' || off + i >= from, h = w * 115 / 120;
