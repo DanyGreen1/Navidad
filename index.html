@@ -749,7 +749,15 @@ function giftInner(raw) {
   <ellipse cx="60" cy="111" rx="${d.sh === 1 ? 40 : 54}" ry="5" fill="#05140e" opacity=".35"/>
   ${d.sh === 4 ? `<g class="lid">${lid}</g>${body}` : `${body}<g class="lid">${lid}</g>`}${giftTag(d, g.t[0], g.t[1])}`;
 }
-const giftSVG = (d, cls = '') => `<svg viewBox="0 0 120 115" class="${cls}" role="img" aria-label="Caja de regalo">${giftInner(d)}</svg>`;
+/* si la caja lleva etiqueta, el dibujo se ensancha hacia la derecha para que la etiqueta no se corte */
+function giftViewBox(raw) {
+  const d = cleanGift(raw);
+  if (!P.tag[d.tg][0]) return '0 0 120 115';
+  const w = Math.max(24, Math.min(80, (d.tt || '★').length * 5.3 + 10)), pad = Math.max(0, GEO[d.sh].t[0] + w + 18 - 120);
+  const left = Math.min(pad, 22); // un poco de aire a la izquierda para que la caja no quede tan cargada a un lado
+  return `${(-left).toFixed(1)} -4 ${(120 + pad + left).toFixed(1)} ${(123 + pad * .25).toFixed(1)}`;
+}
+const giftSVG = (d, cls = '') => `<svg viewBox="${giftViewBox(d)}" class="${cls}" role="img" aria-label="Caja de regalo">${giftInner(d)}</svg>`;
 
 /* ---------- Escena: árbol + regalos (viewBox 0 0 400 470) ---------- */
 /* lugares alrededor del tronco (200, 370): primero los de enfrente, luego rodeándolo; los de atrás quedan bajo las ramas */
