@@ -268,9 +268,9 @@ const P = {
   gar: [[null,'Sin guirnalda'],['#f4c542','Dorada'],['#e3e9ec','Plateada'],['#d7263d','Roja']],
   lights: [[null,'Sin luces'],[['#ffd36b'],'Cálidas'],[['#ff5d6c','#ffd36b','#5cc8ff','#7be07b'],'De colores'],[['#9ad8ff'],'Azules']],
   pat: ['Liso','Rayas','Puntos','Estrellas','Cuadros','Copos','Zigzag','Corazones'],
-  shape: ['Clásica','Alta','Plana','Redonda','Bolsa'],
+  shape: ['Clásica','Alta','Plana','Redonda','Bolsa','Cubo','Torre','Corazón','Tubo','Calcetín'],
   tag: [[null,'Sin etiqueta'],['#fbf4e6','Blanca'],['#f4c542','Dorada'],['#c8a27a','Kraft']],
-  bow: ['Moño','Lazo','Estrella']
+  bow: ['Moño','Lazo','Estrella','Doble','Pompón','Rizos','Nochebuena','Campanas','Copo']
 };
 const FESTIVE = ['#d7263d', '#f4c542', '#fbf4e6', '#2ec4b6', '#ff8fab', '#7be07b'];
 const ix = (v, arr) => { v = Math.floor(Number(v)); return v >= 0 && v < arr.length ? v : 0; };
@@ -708,7 +708,12 @@ const GEO = [
   { b: [28, 26, 64, 84], l: [22, 12, 76, 18], by: 6, t: [86, 34] },
   { b: [6, 78, 108, 32], l: [2, 64, 116, 18], by: 58, t: [106, 84] },
   { by: 30, t: [100, 60] },
-  { by: 66, t: [92, 58] }
+  { by: 66, t: [92, 58] },
+  { b: [24, 46, 72, 64], l: [18, 32, 84, 18], by: 26, t: [94, 56] },
+  { by: 14, t: [104, 74] },
+  { by: 40, t: [100, 58] },
+  { by: 16, t: [90, 48] },
+  { by: 30, t: [86, 36] }
 ];
 function giftTag(d, x, y) {
   const tc = P.tag[d.tg][0];
@@ -724,12 +729,30 @@ function giftInner(raw) {
   const bow = [
     `${loop(46, 24, -25)}${loop(74, 24, 25)}<circle cx="60" cy="29" r="6" fill="url(#ob${ri})"/>`,
     `<path d="M57 30l-10 17M63 30l10 17" stroke="url(#om${ri})" stroke-width="5" stroke-linecap="round"/><path d="M60 29C44 6 30 14 38 26S56 30 60 29C64 30 74 38 82 26S76 6 60 29Z" fill="url(#om${ri})" stroke="${rd}" stroke-width="1.4"/><path d="M41 21Q45 14 52 20" stroke="#fff" stroke-width="1.5" opacity=".5" fill="none"/><circle cx="60" cy="29" r="5" fill="url(#ob${ri})"/>`,
-    `<polygon points="${starPts(60, 20, 16, 7)}" fill="url(#om${ri})" stroke="${rd}" stroke-width="1.2" stroke-linejoin="round"/><circle cx="56" cy="15" r="2" fill="#fff" opacity=".7"/>`
+    `<polygon points="${starPts(60, 20, 16, 7)}" fill="url(#om${ri})" stroke="${rd}" stroke-width="1.2" stroke-linejoin="round"/><circle cx="56" cy="15" r="2" fill="#fff" opacity=".7"/>`,
+    /* doble: cuatro lazadas */
+    `<g transform="translate(60 18) scale(.8) translate(-60 -18)">${loop(48, 16, -58)}${loop(72, 16, 58)}</g>${loop(45, 27, -18)}${loop(75, 27, 18)}<circle cx="60" cy="28" r="6" fill="url(#ob${ri})"/>`,
+    /* pompón de listón */
+    (() => { let o = ''; for (const [rad, n, rx, s0] of [[11, 10, 9, 0], [5, 7, 7, 20]]) for (let k = 0; k < n; k++) { const a = s0 + k * 360 / n, t = a * Math.PI / 180; o += `<ellipse cx="${(60 + Math.cos(t) * rad).toFixed(1)}" cy="${(22 + Math.sin(t) * rad * .7).toFixed(1)}" rx="${rx}" ry="4" transform="rotate(${a.toFixed(0)} ${(60 + Math.cos(t) * rad).toFixed(1)} ${(22 + Math.sin(t) * rad * .7).toFixed(1)})" fill="url(#om${ri})" stroke="${rd}" stroke-width="1"/>`; } return o + `<circle cx="60" cy="22" r="3.5" fill="url(#ob${ri})"/>`; })(),
+    /* rizos que cuelgan */
+    (() => { const c = `<path d="M60 28C50 30 42 34 40 42C38 50 46 52 48 46C50 41 44 40 44 44" /><path d="M60 28C54 34 52 42 54 50C56 58 63 56 61 51C59 47 55 50 57 53"/>`;
+      return `<g fill="none" stroke="url(#om${ri})" stroke-width="3.2" stroke-linecap="round">${c}<g transform="translate(120 0) scale(-1 1)">${c}</g></g>${loop(50, 22, -30)}${loop(70, 22, 30)}<circle cx="60" cy="27" r="5.5" fill="url(#ob${ri})"/>`; })(),
+    /* flor de nochebuena: hojas verdes, pétalos del color del listón y centro dorado */
+    (() => { const leaf = (a, l, fill, st) => `<path d="M60 22Q${60 - l * .28} ${22 - l * .55} 60 ${22 - l}Q${60 + l * .28} ${22 - l * .55} 60 22Z" transform="rotate(${a} 60 22)" fill="${fill}" stroke="${st}" stroke-width="1"/>`;
+      let o = ''; for (let k = 0; k < 5; k++) o += leaf(36 + k * 72, 22, '#2f7a4a', '#1d5233');
+      for (let k = 0; k < 5; k++) o += leaf(k * 72, 19, `url(#om${ri})`, rd);
+      return o + '<circle cx="58" cy="21" r="2.2" fill="#f4c542"/><circle cx="62.5" cy="20.5" r="2.2" fill="#f4c542"/><circle cx="60" cy="24.5" r="2.2" fill="#e0a92a"/>'; })(),
+    /* campanas con acebo */
+    (() => { const bell = (x, a) => `<g transform="rotate(${a} ${x} 14)"><path d="M${x - 8} 32Q${x - 8} 16 ${x} 15Q${x + 8} 16 ${x + 8} 32L${x + 11} 35H${x - 11}Z" fill="url(#om${ri})" stroke="${rd}" stroke-width="1.2" stroke-linejoin="round"/><circle cx="${x}" cy="37" r="3" fill="url(#ob${ri})"/><path d="M${x - 4} 20Q${x - 5} 25 ${x - 5} 29" stroke="#fff" stroke-width="1.5" opacity=".5" fill="none"/></g>`;
+      return `${bell(51, 14)}${bell(69, -14)}<path d="M60 14Q48 4 44 14Q52 12 60 18Q68 12 76 14Q72 4 60 14Z" fill="#2f7a4a" stroke="#1d5233" stroke-width="1"/><circle cx="57" cy="15" r="2.6" fill="#d8283a"/><circle cx="63" cy="15" r="2.6" fill="#d8283a"/><circle cx="60" cy="12" r="2.6" fill="#e23b4a"/>`; })(),
+    /* copo de nieve blanco y brillante */
+    (() => { let o = ''; for (let k = 0; k < 6; k++) o += `<g transform="rotate(${k * 60} 60 22)"><path d="M60 22V3M60 10L54 4.5M60 10L66 4.5M60 16L55.5 12M60 16L64.5 12"/></g>`;
+      return `<g stroke="#5b8fb0" stroke-width="4.6" stroke-linecap="round" fill="none" opacity=".75">${o}</g><g stroke="#f4fbff" stroke-width="2.6" stroke-linecap="round" fill="none">${o}</g><circle cx="60" cy="22" r="4.2" fill="#f4fbff" stroke="#5b8fb0" stroke-width="1.2"/><circle cx="58.6" cy="20.6" r="1.3" fill="#fff"/>`; })()
   ][d.bw];
   const bowAt = (dy, s = 1) => `<g transform="translate(60 ${24 + dy}) scale(${s}) translate(-60 -24)">${bow}</g>`;
   const P0 = `url(#${id})`, band = (x, y, w, h) => `<rect x="${x}" y="${y}" width="${w}" height="${h}" fill="${r}"/><rect x="${x}" y="${y}" width="${w}" height="${h}" fill="url(#rsh)"/>`;
   let body, lid;
-  if (d.sh <= 2) {
+  if (g.b) {
     const [bx, by, bw, bh] = g.b, [lx, ly, lw, lh] = g.l;
     body = `<rect x="${bx}" y="${by}" width="${bw}" height="${bh}" rx="4" fill="${P0}"/><rect x="${bx}" y="${by}" width="${bw}" height="${bh}" rx="4" fill="url(#gsh)"/>
     <rect x="${bx}" y="${by}" width="${bw}" height="8" fill="#000" opacity=".22"/>${band(53, by, 14, bh)}`;
@@ -739,23 +762,44 @@ function giftInner(raw) {
     <ellipse cx="60" cy="55" rx="44" ry="8" fill="#000" opacity=".25"/>${band(53, 54, 14, 57)}`;
     lid = `<path d="M11 42V53A49 11 0 0 0 109 53V42Z" fill="${P0}"/><path d="M11 42V53A49 11 0 0 0 109 53V42Z" fill="url(#gsh)" opacity=".8"/>
     <ellipse cx="60" cy="42" rx="49" ry="11" fill="${P0}"/><ellipse cx="60" cy="42" rx="49" ry="11" fill="url(#gtop)"/>${band(53, 31, 14, 33)}${bowAt(g.by - 24)}`;
+  } else if (d.sh === 6) { /* torre: dos cajas apiladas */
+    const box = (x, y, w, h) => `<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="4" fill="${P0}"/><rect x="${x}" y="${y}" width="${w}" height="${h}" rx="4" fill="url(#gsh)"/>`,
+      top = (x, y, w, h) => `<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="4" fill="${P0}"/><rect x="${x}" y="${y}" width="${w}" height="${h}" rx="4" fill="url(#gtop)"/><rect x="${x}" y="${y}" width="${w}" height="${h}" rx="4" fill="url(#gsh)" opacity=".7"/>`;
+    body = `${box(10, 66, 100, 44)}<rect x="10" y="66" width="100" height="6" fill="#000" opacity=".22"/>${band(53, 66, 14, 44)}${top(6, 56, 108, 13)}${band(53, 56, 14, 13)}
+    ${box(30, 30, 60, 27)}<rect x="30" y="30" width="60" height="6" fill="#000" opacity=".22"/>${band(53, 30, 14, 27)}`;
+    lid = `${top(26, 20, 68, 13)}${band(53, 20, 14, 13)}${bowAt(g.by - 24, .85)}`;
+  } else if (d.sh === 7) { /* corazón */
+    const H = 'M60 108C22 86 10 68 15 55C21 41 42 39 60 53C78 39 99 41 105 55C110 68 98 86 60 108Z', T = 'translate(0 -10)';
+    body = `<path d="${H}" fill="${P0}"/><path d="${H}" fill="url(#gsh)"/><path d="${H}" fill="#000" opacity=".25"/>`;
+    lid = `<g transform="${T}"><path d="${H}" fill="${P0}"/><path d="${H}" fill="url(#gtop)"/><path d="${H}" fill="url(#gsh)" opacity=".6"/>
+    <g clip-path="url(#${id}h)">${band(53, 36, 14, 80)}</g></g>${bowAt(g.by - 24)}`;
+  } else if (d.sh === 8) { /* tubo alto */
+    body = `<path d="M30 30V102A30 7 0 0 0 90 102V30Z" fill="${P0}"/><path d="M30 30V102A30 7 0 0 0 90 102V30Z" fill="url(#gsh)"/>
+    <ellipse cx="60" cy="31" rx="30" ry="6" fill="#000" opacity=".25"/>${band(53, 30, 14, 79)}`;
+    lid = `<path d="M26 20V30A34 8 0 0 0 94 30V20Z" fill="${P0}"/><path d="M26 20V30A34 8 0 0 0 94 30V20Z" fill="url(#gsh)" opacity=".8"/>
+    <ellipse cx="60" cy="20" rx="34" ry="8" fill="${P0}"/><ellipse cx="60" cy="20" rx="34" ry="8" fill="url(#gtop)"/>${band(53, 12, 14, 26)}${bowAt(g.by - 24, .85)}`;
+  } else if (d.sh === 9) { /* calcetín navideño */
+    const S = 'M40 42H80V74Q80 82 90 86L100 90Q113 97 106 106Q99 114 85 110L56 101Q40 96 40 78Z';
+    body = `<path d="${S}" fill="${P0}"/><path d="${S}" fill="url(#gsh)"/><path d="M40 42H80V50H40Z" fill="#000" opacity=".2"/><path d="M98 92Q110 98 104 106Q98 112 88 108Q98 104 98 92Z" fill="#fbf4e6" opacity=".9"/>`;
+    lid = `<rect x="34" y="24" width="52" height="20" rx="8" fill="#fbf4e6"/><rect x="34" y="24" width="52" height="20" rx="8" fill="url(#gtop)" opacity=".5"/>
+    ${[38, 46, 54, 62, 70, 78].map(x => `<circle cx="${x + 2}" cy="44" r="4" fill="#fbf4e6"/>`).join('')}<rect x="34" y="24" width="52" height="5" rx="2.5" fill="#fff" opacity=".7"/>${bowAt(g.by - 24, .8)}`;
   } else { /* bolsa con papel de china */
     body = `<path d="M42 50Q42 20 60 20Q78 20 78 50" stroke="${rd}" stroke-width="5" fill="none" stroke-linecap="round"/><path d="M42 50Q42 22 60 22Q78 22 78 50" stroke="${r}" stroke-width="3" fill="none" stroke-linecap="round"/>
     <path d="M22 48H98L105 110H15Z" fill="${P0}"/><path d="M22 48H98L105 110H15Z" fill="url(#gsh)"/><path d="M22 48H98L97 56H23Z" fill="#000" opacity=".2"/>
     <path d="M30 56L26 108M90 56L94 108" stroke="#000" stroke-opacity=".12" stroke-width="2"/>${bowAt(g.by - 24, .72)}`;
     lid = `<path d="M30 50L38 24L46 46L58 16L66 46L80 22L86 50Z" fill="#fbf4e6" stroke="#e0d6c2" stroke-width="1"/><path d="M44 50L52 30L60 48L72 34L76 50Z" fill="${P.col[d.pc][0]}" opacity=".85"/>`;
   }
-  return `<defs>${patternDef(id, d)}</defs>
+  return `<defs>${patternDef(id, d)}${d.sh === 7 ? `<clipPath id="${id}h"><path d="M60 108C22 86 10 68 15 55C21 41 42 39 60 53C78 39 99 41 105 55C110 68 98 86 60 108Z"/></clipPath>` : ''}</defs>
   <ellipse cx="60" cy="111" rx="${d.sh === 1 ? 40 : 54}" ry="5" fill="#05140e" opacity=".35"/>
   ${d.sh === 4 ? `<g class="lid">${lid}</g>${body}` : `${body}<g class="lid">${lid}</g>`}${giftTag(d, g.t[0], g.t[1])}`;
 }
 /* si la caja lleva etiqueta, el dibujo se ensancha hacia la derecha para que la etiqueta no se corte */
 function giftViewBox(raw) {
-  const d = cleanGift(raw);
-  if (!P.tag[d.tg][0]) return '0 0 120 115';
+  const d = cleanGift(raw), top = Math.min(0, GEO[d.sh].by - 22); // espacio arriba para que el moño no se corte
+  if (!P.tag[d.tg][0]) return `0 ${top} 120 ${115 - top}`;
   const w = Math.max(24, Math.min(80, (d.tt || '★').length * 5.3 + 10)), pad = Math.max(0, GEO[d.sh].t[0] + w + 18 - 120);
-  const left = Math.min(pad, 22); // un poco de aire a la izquierda para que la caja no quede tan cargada a un lado
-  return `${(-left).toFixed(1)} -4 ${(120 + pad + left).toFixed(1)} ${(123 + pad * .25).toFixed(1)}`;
+  const left = Math.min(pad, 22), y0 = Math.min(-4, top); // un poco de aire a la izquierda para que la caja no quede tan cargada a un lado
+  return `${(-left).toFixed(1)} ${y0} ${(120 + pad + left).toFixed(1)} ${(119 - y0 + pad * .25).toFixed(1)}`;
 }
 const giftSVG = (d, cls = '') => `<svg viewBox="${giftViewBox(d)}" class="${cls}" role="img" aria-label="Caja de regalo">${giftInner(d)}</svg>`;
 
