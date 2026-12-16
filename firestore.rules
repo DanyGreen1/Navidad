@@ -1,0 +1,64 @@
+rules_version = '2';
+// Árbol de regalos · reglas de Cloud Firestore
+// - Cualquiera ve un árbol y sus cajas, pero no los mensajes ni quién los mandó.
+// - Los mensajes solo los lee quien tiene la clave del árbol (el enlace privado).
+//   La base guarda solo la huella (sha256) de esa clave.
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function str(v, lo, hi) { return v is string && v.size() >= lo && v.size() <= hi; }
+    function treeDoc(id) { return /databases/$(database)/documents/trees/$(id); }
+    function isReader(id) {
+      return request.auth != null
+        && exists(/databases/$(database)/documents/trees/$(id)/readers/$(request.auth.uid));
+    }
+
+    match /trees/{id} {
+      allow get: if true;
+      allow list, delete: if false;
+      allow create: if request.auth != null
+        && id.matches('^[a-f0-9]{10}$')
+        && request.resource.data.keys().hasOnly(['name', 'design', 'keyHash', 'at'])
+        && str(request.resource.data.name, 1, 30)
+        && str(request.resource.data.design, 2, 4000)
+        && request.resource.data.keyHash is string
+        && request.resource.data.keyHash.matches('^[a-f0-9]{64}$')
+        && request.resource.data.at == request.time;
+      allow update: if isReader(id)
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['name', 'design'])
+        && str(request.resource.data.name, 1, 30)
+        && str(request.resource.data.design, 2, 4000);
+
+      // quien demuestra tener la clave queda registrado como lector de los mensajes
+      match /readers/{uid} {
+        allow get, list, delete: if false;
+        allow create, update: if request.auth != null
+          && request.auth.uid == uid
+          && request.resource.data.keys().hasOnly(['key'])
+          && request.resource.data.key is string
+          && hashing.sha256(request.resource.data.key).toHexString().lower() == getAfter(treeDoc(id)).data.keyHash;
+      }
+
+      // la caja que se ve bajo el árbol
+      match /boxes/{gid} {
+        allow get, list: if true;
+        allow update, delete: if false;
+        allow create: if request.resource.data.keys().hasOnly(['design', 'at'])
+          && str(request.resource.data.design, 2, 500)
+          && request.resource.data.at == request.time
+          && exists(treeDoc(id))
+          && existsAfter(/databases/$(database)/documents/trees/$(id)/notes/$(gid));
+      }
+
+      // el mensaje y quién lo manda: solo para la dueña
+      match /notes/{gid} {
+        allow get, list: if isReader(id);
+        allow update, delete: if false;
+        allow create: if request.resource.data.keys().hasOnly(['from', 'message', 'at'])
+          && str(request.resource.data.from, 0, 40)
+          && str(request.resource.data.message, 1, 1000)
+          && request.resource.data.at == request.time
+          && existsAfter(/databases/$(database)/documents/trees/$(id)/boxes/$(gid));
+      }
+    }
+  }
+}

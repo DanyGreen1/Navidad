@@ -215,7 +215,7 @@ footer{text-align:center;color:var(--soft);font-size:13px;padding:30px 16px}
 </style>
 </head>
 <body>
-<div id="demo" class="demo" hidden>Modo demostración: los árboles y regalos se guardan solo en este navegador. Conecta Supabase para compartirlo de verdad.</div>
+<div id="demo" class="demo" hidden>Modo demostración: los árboles y regalos se guardan solo en este navegador. Conecta Firebase para compartirlo de verdad.</div>
 <canvas class="fx" id="sky" aria-hidden="true"></canvas>
 <header class="top">
  <a class="brand" href="?" id="home"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2l6 9h-3l4 6h-4l3 4H6l3-4H5l4-6H6z" fill="#2f9e63"/><circle cx="12" cy="2.5" r="2" fill="#f4c542"/></svg>Árbol de regalos</a>
@@ -228,9 +228,13 @@ footer{text-align:center;color:var(--soft);font-size:13px;padding:30px 16px}
 
 <script>
 {
-/* ===== Configuración: pega aquí los datos de tu proyecto de Supabase (Project Settings > API) ===== */
-const SUPABASE_URL = '';        // p. ej. https://abcd1234.supabase.co
-const SUPABASE_ANON_KEY = '';   // la clave "anon public"
+/* ===== Configuración: datos de tu proyecto de Firebase (Configuración del proyecto > Tus apps) ===== */
+/* Firebase: datos públicos de la app web (no son secretos; la seguridad está en firestore.rules).
+   Déjalos vacíos para usar el modo de demostración, que guarda todo en este navegador. */
+const FIREBASE = {
+  apiKey: 'AIzaSyAKqn4AkPVGyvka3ovdj3NWxT5F-4PE3Bw',
+  projectId: 'arbol-de-regalos'
+};
 /* ================================================================================================= */
 
 const MAX_MSG = 1000;
@@ -764,17 +768,56 @@ function sceneSVG(tree, gifts, o = {}) {
   </svg>`;
 }
 
-/* ---------- Datos: Supabase o demostración local ---------- */
-const DEMO = !SUPABASE_URL || !SUPABASE_ANON_KEY;
+/* ---------- Datos: Firebase (Cloud Firestore) o demostración local ---------- */
+const DEMO = !FIREBASE.apiKey || !FIREBASE.projectId;
 const store = { get(k, d) { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch { return d; } }, set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} } };
-async function rpc(fn, args) {
-  const r = await fetch(`${SUPABASE_URL}/rest/v1/rpc/${fn}`, { method: 'POST', headers: { apikey: SUPABASE_ANON_KEY, Authorization: 'Bearer ' + SUPABASE_ANON_KEY, 'Content-Type': 'application/json' }, body: JSON.stringify(args) });
-  const j = await r.json().catch(() => null);
-  if (!r.ok) throw new Error((j && j.message) || 'No se pudo conectar');
-  return j;
-}
 const rid = n => Array.from(crypto.getRandomValues(new Uint8Array(n)), b => b.toString(16).padStart(2, '0')).join('');
 const demoDb = () => store.get('arbol.demo', { trees: {} });
+const sha256 = async s => Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(s))), b => b.toString(16).padStart(2, '0')).join('');
+
+/* sesión anónima: solo la usa quien crea o abre su propio árbol */
+const FB_DOCS = `projects/${FIREBASE.projectId}/databases/(default)/documents`, FB_URL = 'https://firestore.googleapis.com/v1/' + FB_DOCS;
+async function fbToken() {
+  let a = store.get('arbol.auth', null);
+  if (a && a.exp > Date.now() + 60000) return a;
+  if (a && a.refresh) {
+    const r = await fetch('https://securetoken.googleapis.com/v1/token?key=' + FIREBASE.apiKey, { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: 'grant_type=refresh_token&refresh_token=' + encodeURIComponent(a.refresh) });
+    if (r.ok) { const j = await r.json(); a = { uid: j.user_id, token: j.id_token, refresh: j.refresh_token, exp: Date.now() + j.expires_in * 1000 }; store.set('arbol.auth', a); return a; }
+  }
+  const r = await fetch('https://identitytoolkit.googleapis.com/v1/accounts:signUp?key=' + FIREBASE.apiKey, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{"returnSecureToken":true}' });
+  if (!r.ok) throw new Error('No se pudo iniciar la sesión');
+  const j = await r.json();
+  a = { uid: j.localId, token: j.idToken, refresh: j.refreshToken, exp: Date.now() + j.expiresIn * 1000 }; store.set('arbol.auth', a);
+  return a;
+}
+async function fb(path, body, auth) {
+  const h = { 'Content-Type': 'application/json' };
+  if (auth) h.Authorization = 'Bearer ' + (await fbToken()).token;
+  const r = await fetch(FB_URL + path + (path.includes('?') ? '&' : '?') + 'key=' + FIREBASE.apiKey, body ? { method: 'POST', headers: h, body: JSON.stringify(body) } : { headers: h });
+  const j = await r.json().catch(() => null);
+  if (!r.ok) { const e = new Error(r.status === 404 ? 'no encontrado' : r.status === 403 ? 'Sin permiso' : 'No se pudo conectar'); e.status = r.status; throw e; }
+  return j;
+}
+const S = v => ({ stringValue: String(v) });
+const NOW = f => ({ fieldPath: f, setToServerValue: 'REQUEST_TIME' });
+const docName = p => FB_DOCS + '/' + p;
+const commit = (writes, auth) => fb(':commit', { writes }, auth);
+/* trae los documentos de una subcolección, solo los que llegaron después de `after` (así cada revisión cuesta casi nada) */
+async function since(id, col, after, auth) {
+  const q = { from: [{ collectionId: col }], orderBy: [{ field: { fieldPath: 'at' } }], limit: 1000 };
+  if (after) q.where = { fieldFilter: { field: { fieldPath: 'at' }, op: 'GREATER_THAN', value: { timestampValue: after } } };
+  const rows = await fb(`/trees/${id}:runQuery`, { structuredQuery: q }, auth);
+  return rows.filter(r => r.document).map(r => { const f = r.document.fields; return { id: r.document.name.split('/').pop(), f, at: f.at.timestampValue }; });
+}
+const parse = s => { try { return JSON.parse(s); } catch { return {}; } };
+const FBC = {};
+const cacheOf = id => FBC[id] || (FBC[id] = { boxes: [], notes: [], last: null, lastN: null });
+async function becomeReader(id, key) {
+  const a = await fbToken();
+  await commit([{ update: { name: docName(`trees/${id}/readers/${a.uid}`), fields: { key: S(key) } } }], true);
+  store.set('arbol.lector.' + id, a.uid);
+}
+
 const API = DEMO ? {
   async createTree(name, design, key) { const db = demoDb(), id = rid(5); db.trees[id] = { name, design, key, gifts: [] }; store.set('arbol.demo', db); return id; },
   async updateTree(id, key, name, design) { const db = demoDb(), t = db.trees[id]; if (!t || t.key !== key) return false; Object.assign(t, { name, design }); store.set('arbol.demo', db); return true; },
@@ -782,11 +825,59 @@ const API = DEMO ? {
   async addGift(id, from, message, design) { const db = demoDb(), t = db.trees[id]; if (!t) throw new Error('árbol no encontrado'); t.gifts.push({ id: rid(8), from: from || null, message, design, at: new Date().toISOString() }); store.set('arbol.demo', db); },
   async getGifts(id, key) { const t = demoDb().trees[id]; return t && t.key === key ? t.gifts : null; }
 } : {
-  createTree: (name, design, key) => rpc('create_tree', { p_name: name, p_design: design, p_key: key }),
-  updateTree: (id, key, name, design) => rpc('update_tree', { p_id: id, p_key: key, p_name: name, p_design: design }),
-  getTree: id => rpc('get_tree', { p_id: id }),
-  addGift: (id, from, message, design) => rpc('add_gift', { p_tree: id, p_from: from, p_message: message, p_design: design }),
-  getGifts: (id, key) => rpc('get_gifts', { p_id: id, p_key: key })
+  async createTree(name, design, key) {
+    const a = await fbToken(), keyHash = await sha256(key);
+    for (let i = 0; i < 4; i++) {
+      const id = rid(5);
+      try {
+        await commit([
+          { update: { name: docName('trees/' + id), fields: { name: S(name), design: S(JSON.stringify(design)), keyHash: S(keyHash) } }, updateTransforms: [NOW('at')], currentDocument: { exists: false } },
+          { update: { name: docName(`trees/${id}/readers/${a.uid}`), fields: { key: S(key) } } }
+        ], true);
+        store.set('arbol.lector.' + id, a.uid);
+        return id;
+      } catch (e) { if (e.status !== 400 && e.status !== 409) throw e; }
+    }
+    throw new Error('No se pudo crear el árbol');
+  },
+  async updateTree(id, key, name, design) {
+    const w = { update: { name: docName('trees/' + id), fields: { name: S(name), design: S(JSON.stringify(design)) } }, updateMask: { fieldPaths: ['name', 'design'] }, currentDocument: { exists: true } };
+    try { await commit([w], true); }
+    catch (e) { if (e.status !== 403) throw e; await becomeReader(id, key); await commit([w], true); }
+    const c = FBC[id]; if (c && c.tree) Object.assign(c.tree, { name, design });
+    return true;
+  },
+  async getTree(id) {
+    const c = cacheOf(id);
+    if (!c.tree) {
+      let d; try { d = await fb('/trees/' + id); } catch (e) { if (e.status === 404) return null; throw e; }
+      c.tree = { name: d.fields.name.stringValue, design: parse(d.fields.design.stringValue) };
+    }
+    const nb = await since(id, 'boxes', c.last);
+    nb.forEach(b => c.boxes.push({ id: b.id, design: parse(b.f.design.stringValue), at: b.at }));
+    if (nb.length) c.last = nb[nb.length - 1].at;
+    return { name: c.tree.name, design: c.tree.design, gifts: c.boxes.slice() };
+  },
+  async addGift(id, from, message, design) {
+    const gid = rid(10);
+    await commit([
+      { update: { name: docName(`trees/${id}/boxes/${gid}`), fields: { design: S(JSON.stringify(design)) } }, updateTransforms: [NOW('at')], currentDocument: { exists: false } },
+      { update: { name: docName(`trees/${id}/notes/${gid}`), fields: { from: S(from || ''), message: S(message) } }, updateTransforms: [NOW('at')], currentDocument: { exists: false } }
+    ]);
+  },
+  async getGifts(id, key) {
+    if (!key) return null;
+    const c = cacheOf(id), a = await fbToken().catch(() => null);
+    if (!a) return null;
+    if (store.get('arbol.lector.' + id, null) !== a.uid) { try { await becomeReader(id, key); } catch { return null; } }
+    let nn;
+    try { nn = await since(id, 'notes', c.lastN, true); }
+    catch (e) { if (e.status !== 403) throw e; try { await becomeReader(id, key); nn = await since(id, 'notes', c.lastN, true); } catch { return null; } }
+    nn.forEach(n => c.notes.push(n)); if (nn.length) c.lastN = nn[nn.length - 1].at;
+    if (c.boxes.length < c.notes.length) await API.getTree(id);
+    const box = Object.fromEntries(c.boxes.map(b => [b.id, b.design]));
+    return c.notes.map(n => ({ id: n.id, from: n.f.from.stringValue || null, message: n.f.message.stringValue, design: box[n.id] || {}, at: n.at }));
+  }
 };
 
 /* ---------- Utilidades de interfaz ---------- */
@@ -1360,7 +1451,7 @@ function bindShare(t) {
 
 /* cada vista nueva invalida la anterior, así se detiene la revisión de regalos nuevos */
 let viewSeq = 0, justMade = null;
-const POLL_MS = DEMO ? 5000 : 15000;
+const POLL_MS = DEMO ? 5000 : 20000;
 
 async function viewTree(id, key) {
   const seq = ++viewSeq;
