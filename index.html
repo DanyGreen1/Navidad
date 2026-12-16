@@ -46,6 +46,8 @@ header.top{display:flex;align-items:center;justify-content:space-between;gap:12p
 .btn:hover{filter:brightness(1.08)}
 .btn:active{box-shadow:0 1px 0 #9e1f2c;filter:brightness(.95)}
 .btn.alt{background:var(--cream);color:var(--dark);box-shadow:0 4px 0 #b9ad95}
+.btn.gold{background:var(--gold);color:#3a2a05;box-shadow:0 4px 0 #a9831a}
+.center.visit .btn{min-height:54px;font-size:18px;padding:12px 26px}
 .btn.ghost{background:transparent;color:var(--ink);box-shadow:none;border:2px solid #ffffff40}
 .btn.ghost:hover{border-color:var(--gold)}
 .btn.sm{min-height:44px;padding:8px 16px;font-size:15px}
@@ -1409,10 +1411,12 @@ async function storyImage(tree) {
   img.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(sceneSVG(tree.design, tree.gifts || [], { xmlns: true }));
   await img.decode();
   x.drawImage(img, 90, 500, 900, 1057);
-  x.fillStyle = '#e23b4a'; x.beginPath(); x.roundRect(190, 1640, 700, 120, 60); x.fill();
-  x.fillStyle = '#fff'; x.font = '800 50px Nunito, sans-serif'; x.fillText('Toca el enlace', W / 2, 1718);
-  x.fillStyle = '#bcd3c6'; x.font = '600 34px Nunito, sans-serif'; x.fillText('y escríbeme un mensaje de Navidad', W / 2, 1822);
-  x.fillStyle = '#f4c542'; x.font = '800 32px Nunito, sans-serif'; x.fillText('Crea el tuyo en ' + location.host, W / 2, 1876);
+  /* las historias solo dejan tocar el sticker de enlace: aquí queda su lugar, señalado */
+  x.fillStyle = '#fbf4e6'; x.font = '800 46px Nunito, sans-serif'; x.fillText('Toca el enlace 👇', W / 2, 1625);
+  x.fillStyle = '#bcd3c6'; x.font = '600 32px Nunito, sans-serif'; x.fillText('para dejarme un regalo o crear tu propio árbol', W / 2, 1675);
+  x.setLineDash([18, 14]); x.lineWidth = 4; x.strokeStyle = 'rgba(251,244,230,.35)';
+  x.beginPath(); x.roundRect(240, 1710, 600, 120, 60); x.stroke(); x.setLineDash([]);
+  x.fillStyle = '#f4c542'; x.font = '800 30px Nunito, sans-serif'; x.fillText(shareBase.replace(/^https?:\/\//, '').replace(/\/$/, ''), W / 2, 1880);
   return new Promise(r => cv.toBlob(r, 'image/png'));
 }
 
@@ -1427,8 +1431,8 @@ const netButtons = () => `<div class="nets">${NETS.map(([k, n, c, ic]) => `<butt
 /* la imagen de la historia se prepara antes del toque, para que el menú de compartir del teléfono abra al instante */
 const storyFor = t => t._story || (t._story = storyImage({ name: t.name, design: t.design, gifts: t.gifts }).catch(e => { t._story = null; throw e; }));
 const SHARE_HINT = {
-  ig: 'Elige Instagram › Historia. Tu enlace ya está copiado: pégalo con el sticker de enlace',
-  fb: 'Elige Facebook › Historia. Tu enlace ya está copiado para agregarlo',
+  ig: 'Elige Instagram › Historia. Luego agrega el sticker de enlace (ya está copiado) y ponlo en el espacio marcado',
+  fb: 'Elige Facebook › Historia. Luego agrega el sticker de enlace (ya está copiado) y ponlo en el espacio marcado',
   wa: 'Elige WhatsApp › Mi estado. Tu enlace va escrito junto a la imagen'
 };
 const download = (blob, name) => { const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 4000); };
@@ -1461,7 +1465,7 @@ function openShareSheet(t) {
     <p style="margin:0;color:#4b5a52">¿Dónde quieres compartirlo para que te dejen regalos?</p>
     ${netButtons()}
     <button class="btn alt sm" id="sheetcp" style="width:100%">Copiar mi enlace</button>
-    <p style="font-size:13px;color:#6b7a72;margin:12px 0 0">Se comparte una imagen de tu árbol para tu historia o estado, así todos lo ven sin abrir nada. Tu enlace queda copiado para agregarlo con el sticker de enlace.</p>
+    <p style="font-size:13px;color:#6b7a72;margin:12px 0 0">Se comparte una imagen de tu árbol para tu historia. En Instagram y Facebook lo único que se puede tocar es el <b>sticker de enlace</b>: agrégalo (tu enlace ya está copiado) y ponlo en el espacio marcado. Quien lo toque podrá dejarte un regalo o crear su árbol.</p>
   </div></div>`;
   const md = layer.querySelector('.modal'), close = () => { layer.innerHTML = ''; btn && btn.focus && btn.focus(); };
   md.addEventListener('click', e => { if (e.target === md || e.target.closest('.x')) close(); });
@@ -1527,11 +1531,12 @@ async function viewTree(id, key) {
   app.innerHTML = `<div class="treeview">
     <h1 class="title-tree" data-split>${owner ? 'Tu árbol, ' : 'El árbol de '}<span id="tn"></span></h1>
     <p class="sub" id="cs"></p>
+    ${owner ? '' : `<div class="center visit" data-reveal><button class="btn" id="give">🎁 Dejar un regalo</button><a class="btn gold" href="?crear=1">🎄 Crea el tuyo</a></div>`}
     <div id="sc" class="tiltw" data-tilt></div>
     <p class="cap">Toca la <b>estrella</b>${owner ? ' o una caja para abrirla' : ''}</p>
     <div class="center" data-reveal style="--d:.3s">${owner
       ? `<button class="btn" id="share">${fresh ? 'Ocultar enlace' : 'Compartir mi árbol'}</button><button class="btn ghost" id="redo">Redecorar</button>`
-      : `<button class="btn" id="give">Dejar un regalo <span class="ar">→</span></button><a class="btn ghost" href="?crear=1">Crea el tuyo</a>`}</div>
+      : `<button class="btn ghost" id="give2">Dejar un regalo <span class="ar">→</span></button>`}</div>
     ${owner ? `<section class="share" id="sh" ${fresh ? '' : 'hidden'}>
       ${fresh ? '<p class="sub">Comparte tu enlace para empezar a recibir regalos.</p>' : ''}${shareMarkup(t)}</section>
     <section style="margin-top:28px" data-reveal>
@@ -1573,7 +1578,7 @@ async function viewTree(id, key) {
     gl.addEventListener('click', e => { const b = e.target.closest('[data-g]'); if (b) openGift(gifts[+b.dataset.g], b); });
     bindScene(sc, k => { const g = gifts[k]; if (g) setTimeout(() => openGift(g, gl.querySelector(`[data-g="${k}"]`)), 350); });
   } else {
-    document.getElementById('give').onclick = () => { viewSeq++; viewGift(t); };
+    document.getElementById('give').onclick = document.getElementById('give2').onclick = () => { viewSeq++; viewGift(t); };
     bindScene(sc, () => toast('Solo ' + t.name + ' puede abrir los regalos'));
   }
   renderMine();
