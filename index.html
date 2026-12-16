@@ -243,6 +243,9 @@ const FIREBASE = {
   apiKey: 'AIzaSyAKqn4AkPVGyvka3ovdj3NWxT5F-4PE3Bw',
   projectId: 'arbol-de-regalos'
 };
+/* Dirección para los enlaces que se comparten: ahí un servidor arma la vista previa de cada árbol.
+   Vacía = la dirección donde está abierta la página. */
+const SHARE_BASE = '';
 /* ================================================================================================= */
 
 const MAX_MSG = 1000;
@@ -831,7 +834,8 @@ const API = DEMO ? {
   async updateTree(id, key, name, design) { const db = demoDb(), t = db.trees[id]; if (!t || t.key !== key) return false; Object.assign(t, { name, design }); store.set('arbol.demo', db); return true; },
   async getTree(id) { const t = demoDb().trees[id]; return t ? { name: t.name, design: t.design, gifts: t.gifts.map(g => ({ id: g.id, design: g.design, at: g.at })) } : null; },
   async addGift(id, from, message, design) { const db = demoDb(), t = db.trees[id]; if (!t) throw new Error('árbol no encontrado'); t.gifts.push({ id: rid(8), from: from || null, message, design, at: new Date().toISOString() }); store.set('arbol.demo', db); },
-  async getGifts(id, key) { const t = demoDb().trees[id]; return t && t.key === key ? t.gifts : null; }
+  async getGifts(id, key) { const t = demoDb().trees[id]; return t && t.key === key ? t.gifts : null; },
+  async savePreview() {}
 } : {
   async createTree(name, design, key) {
     const a = await fbToken(), keyHash = await sha256(key);
@@ -885,13 +889,17 @@ const API = DEMO ? {
     if (c.boxes.length < c.notes.length) await API.getTree(id);
     const box = Object.fromEntries(c.boxes.map(b => [b.id, b.design]));
     return c.notes.map(n => ({ id: n.id, from: n.f.from.stringValue || null, message: n.f.message.stringValue, design: box[n.id] || {}, at: n.at }));
+  },
+  /* la imagen que ven WhatsApp y Facebook al pegar el enlace de este árbol */
+  async savePreview(id, img, n) {
+    await commit([{ update: { name: docName('previews/' + id), fields: { img: S(img), n: { integerValue: String(n) } } } }], true);
   }
 };
 
 /* ---------- Utilidades de interfaz ---------- */
-const base = location.origin + location.pathname;
-const treeUrl = id => base + '?t=' + id;
-const ownerUrl = (id, key) => base + '?t=' + id + '&k=' + key;
+const base = location.origin + location.pathname, shareBase = SHARE_BASE || base;
+const treeUrl = id => shareBase + '?t=' + id;
+const ownerUrl = (id, key) => shareBase + '?t=' + id + '&k=' + key;
 const mine = () => store.get('arbol.mio', null);
 function toast(msg) {
   document.querySelectorAll('.toast').forEach(t => t.remove());
@@ -1351,6 +1359,42 @@ function viewEditor(existing) {
   });
 }
 
+async function previewImage(tree) {
+  const W = 1200, H = 630, cv = document.createElement('canvas'); cv.width = W; cv.height = H;
+  const x = cv.getContext('2d');
+  try { await Promise.all([document.fonts.load('800 64px Grandstander'), document.fonts.load('800 30px Nunito')]); } catch {}
+  const g = x.createLinearGradient(0, 0, W, H); g.addColorStop(0, '#1d5a45'); g.addColorStop(1, '#0a231b'); x.fillStyle = g; x.fillRect(0, 0, W, H);
+  let sd = 7; const rnd = () => (sd = sd * 16807 % 2147483647) / 2147483647;
+  x.fillStyle = '#fff'; for (let i = 0; i < 90; i++) { x.globalAlpha = .2 + rnd() * .5; x.beginPath(); x.arc(rnd() * W, rnd() * H, 1.5 + rnd() * 3.5, 0, 7); x.fill(); }
+  x.globalAlpha = 1;
+  const img = new Image();
+  img.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(sceneSVG(tree.design, tree.gifts || [], { xmlns: true }));
+  await img.decode();
+  x.drawImage(img, 40, 20, 502, 590);
+  const n = (tree.gifts || []).length, name = tree.name.length > 18 ? tree.name.slice(0, 17) + '…' : tree.name;
+  x.textAlign = 'left';
+  x.fillStyle = '#f4c542'; x.font = '800 34px Nunito, sans-serif'; x.fillText('El árbol de ' + name, 590, 165);
+  x.fillStyle = '#fbf4e6'; x.font = '800 64px Grandstander, sans-serif'; x.fillText('Déjame un regalo', 590, 245); x.fillText('bajo mi árbol', 590, 319);
+  x.fillStyle = '#bcd3c6'; x.font = '600 30px Nunito, sans-serif';
+  x.fillText(n ? `Ya ${n === 1 ? 'hay 1 regalo' : 'hay ' + n + ' regalos'} esperando.` : 'Sé la primera persona en dejarme uno.', 590, 380);
+  x.fillText('Después crea el tuyo.', 590, 420);
+  x.fillStyle = '#e23b4a'; x.beginPath(); x.roundRect(590, 470, 420, 72, 36); x.fill();
+  x.fillStyle = '#fff'; x.font = '800 30px Nunito, sans-serif'; x.textAlign = 'center'; x.fillText('Toca y déjame un regalo', 800, 517);
+  return new Promise(r => cv.toBlob(r, 'image/jpeg', .82));
+}
+/* la dueña mantiene al día la vista previa de su enlace: cambia al redecorar o al llegar regalos */
+async function syncPreview(t) {
+  if (DEMO) return;
+  const sig = [t.name, JSON.stringify(t.design), t.gifts.length].join('|'), k = 'arbol.prev.' + t.id;
+  if (store.get(k, '') === sig) return;
+  try {
+    const blob = await previewImage(t);
+    const b64 = await new Promise((ok, no) => { const fr = new FileReader(); fr.onload = () => ok(String(fr.result).split(',')[1]); fr.onerror = no; fr.readAsDataURL(blob); });
+    await API.savePreview(t.id, b64, t.gifts.length);
+    store.set(k, sig);
+  } catch {}
+}
+
 async function storyImage(tree) {
   const W = 1080, H = 1920, cv = document.createElement('canvas'); cv.width = W; cv.height = H;
   const x = cv.getContext('2d');
@@ -1519,7 +1563,7 @@ async function viewTree(id, key) {
 
   if (owner) {
     const sh = document.getElementById('sh'), sb = document.getElementById('share');
-    bindShare(t);
+    bindShare(t); setTimeout(() => syncPreview(t), 1500);
     if (fresh) setTimeout(() => openShareSheet(t), RM ? 0 : 900);
     sb.onclick = () => {
       sh.hidden = !sh.hidden; sb.textContent = sh.hidden ? 'Compartir mi árbol' : 'Ocultar enlace';
@@ -1547,6 +1591,7 @@ async function viewTree(id, key) {
           if (owner) { const all = await API.getGifts(id, key); if (seq !== viewSeq || !Array.isArray(all)) return; gifts = all; }
           t.gifts = ng;
           drawScene(from); drawCount(false); drawGifts();
+          if (owner) syncPreview(t);
           setTimeout(() => { cheer('dance'); const c = sc.querySelector('.chr'); if (c) say(c, '¡Llegó un regalo!'); }, 900);
           toast(owner ? (more === 1 ? '¡Te dejaron un regalo nuevo!' : `¡Te dejaron ${more} regalos nuevos!`) : 'Llegó un regalo nuevo');
           setTimeout(() => { const [x, y] = centerOf(sc); FX.burst(x, y + 80, 90, FESTIVE, 1); }, 700);

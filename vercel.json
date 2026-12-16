@@ -1,0 +1,9 @@
+{
+  "cleanUrls": false,
+  "rewrites": [
+    { "source": "/", "has": [{ "type": "query", "key": "t" }], "destination": "/api/arbol" }
+  ],
+  "functions": {
+    "api/arbol.js": { "includeFiles": "index.html" }
+  }
+}
