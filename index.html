@@ -1281,7 +1281,8 @@ function renderMine() {
   const m = mine(), el = document.getElementById('mine'), id = new URLSearchParams(location.search).get('t');
   el.innerHTML = m && id !== m.id ? `<a class="btn sm alt" href="${esc(ownerUrl(m.id, m.key))}">Mi árbol</a>` : '';
 }
-function sendTo(url) { history.pushState(null, '', url); route(); }
+/* los enlaces para compartir usan la dirección de Vercel; para moverse dentro de la página se usa la dirección actual */
+function sendTo(url) { if (url.startsWith(shareBase)) url = base + url.slice(shareBase.length); history.pushState(null, '', url); route(); }
 
 /* ---------- Vistas ---------- */
 const SAMPLE = cleanTree({ c: 0, top: 0, g: 1, l: 2, p: { k: 2, a: 0, x: 2, s: 0 }, o: [[0, 0, 150, 120], [1, 1, 118, 200], [0, 2, 182, 196], [2, 3, 150, 250], [3, 1, 96, 280], [4, 5, 204, 282], [0, 3, 126, 156], [0, 1, 172, 168], [1, 4, 150, 300], [0, 0, 60, 300], [0, 6, 240, 298], [4, 0, 150, 70]] });
@@ -1581,11 +1582,12 @@ async function viewTree(id, key) {
   app.innerHTML = `<div class="treeview">
     <h1 class="title-tree" data-split>${owner ? 'Tu árbol, ' : 'El árbol de '}<span id="tn"></span></h1>
     <p class="sub" id="cs"></p>
+    ${!owner && mine() && mine().id === id ? `<p class="center" style="margin:0"><a class="btn sm alt" href="?t=${id}">← Volver a mi árbol</a></p>` : ''}
     ${owner ? '' : `<div class="center visit" data-reveal><button class="btn" id="give">🎁 Dejar un regalo</button><a class="btn gold" href="?crear=1">🎄 Crea el tuyo</a></div>`}
     <div id="sc" class="tiltw" data-tilt></div>
     <p class="cap">Toca la <b>estrella</b>${owner ? ' o una caja para abrirla' : ''}</p>
     <div class="center" data-reveal style="--d:.3s">${owner
-      ? `<button class="btn" id="share">${fresh ? 'Ocultar enlace' : 'Compartir mi árbol'}</button><button class="btn ghost" id="redo">Redecorar</button>`
+      ? `<button class="btn" id="share">${fresh ? 'Ocultar enlace' : 'Compartir mi árbol'}</button><button class="btn ghost" id="redo">Redecorar</button><a class="btn ghost" href="?t=${id}&ver=1">👀 Ver como invitado</a>`
       : `<button class="btn ghost" id="give2">Dejar un regalo <span class="ar">→</span></button>`}</div>
     ${owner ? `<section class="share" id="sh" ${fresh ? '' : 'hidden'}>
       ${fresh ? '<p class="sub">Comparte tu enlace para empezar a recibir regalos.</p>' : ''}${shareMarkup(t)}</section>
@@ -1800,7 +1802,9 @@ function route() {
   const p = new URLSearchParams(location.search), id = (p.get('t') || '').replace(/[^a-z0-9]/gi, '');
   let key = (p.get('k') || '').replace(/[^a-f0-9]/gi, '');
   const m = mine();
-  if (id && !key && m && m.id === id) key = m.key;
+  const guest = p.has('ver'); // la dueña quiere ver su árbol como lo ven sus invitados
+  if (guest) key = '';
+  else if (id && !key && m && m.id === id) key = m.key;
   document.title = 'Árbol de regalos';
   window.scrollTo(0, 0);
   if (id) viewTree(id, key); else if (p.has('crear')) { viewSeq++; viewEditor(); } else { viewSeq++; viewHome(); }
