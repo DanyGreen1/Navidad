@@ -1164,7 +1164,7 @@ const ROUTINES = {
     const kz = 1 + Math.min(0, B[1]) * .0062, HY = ({ 1: -66, 2: -83, 3: -74, 4: -62 }[k] || -66) * kz, R = ({ 1: 13, 2: 12.5, 3: 13.5, 4: 11 }[k] || 12) * kz;
     const headY = hy + (B[1] + HY) * sc, edge = [-1, -.5, 0, .5, 1].map(f => treeEdge(svg, tst, headY + f * R * sc, dir)).reduce((a, b) => dir > 0 ? Math.min(a, b) : Math.max(a, b)), tilt = -dir * 12;
     /* los pies van donde la cabeza (inclinada) quede justo en la orilla, un poquito hacia adentro */
-    const PK = [(edge - hx) / sc - dir * R * .08 + HY * Math.sin(tilt * D2R), B[1]];
+    const PK = [(edge - hx) / sc - dir * R * .45 + HY * Math.sin(tilt * D2R), B[1]];
     const HAND = { 1: '#6e4325', 2: P.col[st.p.a][0], 3: '#c98a4b', 4: '#f3c9a4' }[k] || '#f3c9a4';
     const hands = () => {
       if (st.peekEl) st.peekEl.remove();
@@ -1191,13 +1191,13 @@ const ROUTINES = {
       { d: .8, on: () => setLayer(st, 1), f: (o, v, el) => walkTo(o, v, el, M, B, face, 1) },
       { d: 1.2, on: () => { setLayer(st, 1); sayW(st, '¡Shhh!'); }, f: (o, v, el) => { turnTo(o, Math.min(1, v * 3), face, 0); at(o, B[0]); o.legL = 8 * Math.sin(el * 9); o.legR = -o.legL; o.armR = o.armL = -30; o.sy = .96; } },
       /* se recorre despacito hasta la orilla y saca media cara; las manitas se agarran de las ramas */
-      { d: 1, on: () => { setLayer(st, 0); clipOn(); hands(); }, f: (o, v, el) => { const e = eio(v); o.th = -dir * 35 * e; at(o, mix(B[0], PK[0], e)); o.roll = tilt * e; o.ht = dir * 16 * e; o.armR = o.armL = -60; o.legL = 6 * Math.sin(el * 12) * (1 - v); if (st.peekEl) st.peekEl.style.opacity = clamp(v * 2 - .6, 0, 1); } },
+      { d: 1, on: () => { setLayer(st, 0); clipOn(); hands(); }, f: (o, v, el) => { const e = eio(v); o.th = -dir * 6 * e; at(o, mix(B[0], PK[0], e)); o.roll = tilt * e; o.ht = dir * 16 * e; o.armR = o.armL = -60; o.legL = 6 * Math.sin(el * 12) * (1 - v); if (st.peekEl) st.peekEl.style.opacity = clamp(v * 2 - .6, 0, 1); } },
       { d: 1.8, on: () => { setLayer(st, 0); clipOn(); if (!st.peekEl) hands(); sayW(st, pick(['¿Me ves?', '¿Ya me encontraste?', 'Aquí no hay nadie…', 'Je, je…'])); }, f: (o, v, el) => {
-        o.th = -dir * (35 + 8 * Math.sin(el * 2.4)); at(o, PK[0] + dir * 3 * Math.max(0, Math.sin(el * 3.1)) ** 4 * 4); o.roll = tilt + 3 * Math.sin(el * 5); o.ht = dir * (16 + 6 * Math.sin(el * 4)); o.armR = o.armL = -60; o.look = true; o.talk = .25 + .25 * Math.max(0, Math.sin(el * 6));
+        o.th = -dir * (6 + 4 * Math.sin(el * 2.4)); at(o, PK[0] + dir * 3 * Math.max(0, Math.sin(el * 3.1)) ** 4 * 4); o.roll = tilt + 3 * Math.sin(el * 5); o.ht = dir * (16 + 6 * Math.sin(el * 4)); o.armR = o.armL = -60; o.look = false; o.talk = .25 + .25 * Math.max(0, Math.sin(el * 6));
         if (st.peekEl) { st.peekEl.style.opacity = 1; st.peekEl.setAttribute('transform', `translate(${(dir * 1.2 * Math.sin(el * 9)).toFixed(2)} 0)`); } } },
       /* se esconde rápido… y se vuelve a asomar */
-      { d: .35, f: (o, v) => { o.th = -dir * 35; at(o, mix(PK[0], PK[0] + dir * R * 1.2, eio(v))); o.roll = tilt; o.ht = dir * 16; o.armR = o.armL = -60; } },
-      { d: .5, f: (o, v) => { o.th = -dir * 35; at(o, mix(PK[0] + dir * R * 1.2, PK[0], eout(v))); o.roll = tilt; o.ht = dir * 16; o.armR = o.armL = -60; o.talk = v; } },
+      { d: .35, f: (o, v) => { o.th = -dir * 6; at(o, mix(PK[0], PK[0] + dir * R * 1.2, eio(v))); o.roll = tilt; o.ht = dir * 16; o.armR = o.armL = -60; } },
+      { d: .5, f: (o, v) => { o.th = -dir * 6; at(o, mix(PK[0] + dir * R * 1.2, PK[0], eout(v))); o.roll = tilt; o.ht = dir * 16; o.armR = o.armL = -60; o.talk = v; } },
       { d: .5, on: () => { unhands(); setLayer(st, 1); sayW(st, '¡Aaay!'); }, f: (o, v) => { o.th = -dir * 25; at(o, PK[0]); o.roll = tilt - dir * 32 * ein(v); o.armR = o.armL = -90 + 30 * Math.sin(v * 40); o.legL = -25 * v; o.legR = 30 * v; o.talk = v; } },
       { d: .95, on: () => { setLayer(st, 0); puff(st, ['#ffffff', '#e6f2ff', '#7be07b'], 26); bonkTree(st); }, f: (o, v) => { o.th = -dir * 25; at(o, PK[0]); downPose(o, v, -dir, 94); } },
       { d: .75, f: (o, v) => { o.th = -dir * 25; at(o, mix(PK[0], B[0] - dir * 20, eout(v))); upPose(o, v, -dir, 94); } },
