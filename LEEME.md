@@ -2,7 +2,7 @@
 
 Cada persona decora su árbol, comparte el enlace en sus historias o en su biografía, y sus contactos decoran una caja de regalo con un mensaje de hasta 1000 caracteres. Solo la persona dueña del árbol puede abrir los regalos.
 
-En línea: https://danygreen1.github.io/Navidad/
+En línea: https://arbol-de-regalos.web.app (también en https://danygreen1.github.io/Navidad/)
 
 ## Cómo está armado
 
@@ -25,3 +25,8 @@ Si dejas vacíos los datos de `FIREBASE`, funciona en modo demostración: todo s
 ## Límites del plan gratis (Spark)
 
 50 000 lecturas y 20 000 escrituras al día, y 1 GB guardado. Cada regalo son 2 escrituras. La página revisa si hay regalos nuevos cada 20 segundos pidiendo solo los nuevos, así que gasta muy poco.
+
+## Publicar cambios
+
+- **Firebase Hosting:** desde esta carpeta, `npx firebase-tools deploy --only hosting` (usa `firebase.json` y `.firebaserc`).
+- **GitHub Pages:** se publica solo al subir los cambios al repo Navidad.
