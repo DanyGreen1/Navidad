@@ -386,6 +386,21 @@ const TIERS = [[175, 320, 135], [95, 230, 105], [40, 140, 70]]; // [punta, base,
 const STYLES = ['Escalonado', 'Pino', 'Burbujas', 'Rayos', 'Zigzag', 'Franjas', 'Peludo', 'Festoneado', 'Garabato', 'Diagonales'];
 const hwAt = y => 135 * (y - 40) / 280;
 const f1 = n => n.toFixed(1);
+/* orilla real del follaje a la altura y de la escena, por el lado -dir: se mide sobre el dibujo (incluye las ondas de cada estilo) */
+function treeEdge(svg, st, y, dir) {
+  const els = svg ? [...svg.querySelectorAll('.fol path, .fol ellipse, .fol circle, .fol polygon, .fol rect')].filter(e => e.isPointInFill) : [], t = y - 6;
+  for (let off = 200; off >= 0; off -= 2) {
+    const pt = new DOMPoint(150 - dir * off, t);
+    try { if (els.some(e => e.getAttribute('fill') !== 'none' && e.isPointInFill(pt))) return 200 - dir * off; } catch { break; }
+  }
+  return 200 - dir * treeHalf(st, y);
+}
+/* medio ancho del follaje a la altura y de la escena (el árbol está movido 50, 6) */
+function treeHalf(st, y) {
+  const t = y - 6;
+  if (!st) return Math.max(0, ...TIERS.filter(([a, b]) => t >= a && t <= b + 4).map(([a, b, hw]) => hw * Math.min(1, (t - a) / (b - a))));
+  return t >= 52 && t <= 318 ? hwAt(t) : 0;
+}
 function inTree(x, y, st = 0) {
   if (!st) return TIERS.some(([t, b, hw]) => y >= t + 10 && y <= b + 4 && Math.abs(x - 150) <= hw * (y - t) / (b - t) - 7);
   return y >= 52 && y <= 318 && Math.abs(x - 150) <= hwAt(y) - 6;
@@ -658,7 +673,7 @@ function rigState(p) {
 function characterG(raw, o = {}) {
   const p = cleanChar(raw);
   if (!p.k) return '';
-  const x = o.x != null ? o.x[p.s] : (p.s ? 316 : 84), y = o.y ?? 404, sc = o.sc ?? 1.3;
+  const x = o.x != null ? o.x[p.s] : (p.s ? 322 : 78), y = o.y ?? 410, sc = o.sc ?? 1.65;
   return `<g class="chrw" data-p="${p.k},${p.a},${p.x},${p.s}" data-h="${x},${y},${sc}" transform="translate(${x} ${y}) scale(${sc})"><g class="chr" data-k="${p.k}">${rigMarkup(p, rigState(p))}</g></g>`;
 }
 /* pop: índice del adorno recién colgado, o 'all' para que caigan todos en cascada */
@@ -667,7 +682,7 @@ function treeG(d, glow, pop) {
   let s = `<ellipse cx="150" cy="362" rx="95" ry="9" fill="#05140e" opacity=".25"/>
   <rect x="134" y="306" width="32" height="56" rx="3" fill="#7a4a2a"/><rect x="134" y="306" width="12" height="56" fill="#5e3720"/>
   <path d="M110 364Q118 352 134 356Q150 348 166 356Q182 352 190 364Z" fill="#fff"/><path d="M118 362Q134 357 150 359Q166 357 182 362" stroke="#d6e3ea" stroke-width="2" fill="none"/>`;
-  s += treeBody(d.st, c, dk);
+  s += `<g class="fol">${treeBody(d.st, c, dk)}</g>`;
   const gar = P.gar[d.g][0], lights = P.lights[d.l][0];
   if (gar || lights) {
     garlandLines(d.st).forEach(([y1, y2, w1, w2], k) => {
@@ -855,7 +870,7 @@ function sceneSVG(tree, gifts, o = {}) {
     const dr = o.drop === 'all' || off + i >= from, h = w * 115 / 120;
     return `<svg x="${(cx - w / 2).toFixed(1)}" y="${(base - h * 111 / 115).toFixed(1)}" width="${w}" height="${h.toFixed(1)}" viewBox="0 0 120 115" overflow="visible"><g class="gift${dr ? ' drop' : ''}" data-k="${off + i}" style="--d:${o.drop === 'all' ? (.35 + i * .12).toFixed(2) : (.15 + Math.max(0, off + i - from) * .15).toFixed(2)}s">${giftInner(g.design)}</g></svg>`;
   };
-  return `<svg ${o.xmlns ? 'xmlns="http://www.w3.org/2000/svg" ' : ''}viewBox="0 0 400 470" class="scene" role="img" aria-label="Árbol de Navidad con ${gifts.length} regalos">
+  return `<svg ${o.xmlns ? 'xmlns="http://www.w3.org/2000/svg" ' : ''}viewBox="0 0 400 470" class="scene" data-st="${tree.st}" role="img" aria-label="Árbol de Navidad con ${gifts.length} regalos">
   ${o.xmlns ? `<defs>${defsMarkup()}</defs>` : ''}
   <circle cx="200" cy="210" r="230" fill="url(#warm)"/>
   <ellipse cx="200" cy="406" rx="236" ry="64" fill="url(#hill)"/><ellipse cx="200" cy="396" rx="200" ry="48" fill="#fff" opacity=".55"/>
@@ -1142,21 +1157,53 @@ const ROUTINES = {
   hide(st) {
     const svg = st.w.ownerSVGElement;
     if (!svg || !svg.querySelector('.cb')) return null;
-    const dir = st.p.s ? -1 : 1, face = dir * 84, B = toLocal(st, 200 - dir * 34, 338), M = [B[0] * .55, B[1] * .35], O = -dir * 34;
-    const lean = -dir * 62;
+    const [hx, hy, sc] = st.w.dataset.h.split(',').map(Number), k = st.p.k, tst = +svg.dataset.st || 0;
+    const dir = st.p.s ? -1 : 1, face = dir * 84, B = toLocal(st, 200 - dir * 30, 350), M = [B[0] * .55, B[1] * .35];
+    /* se asoma por la orilla del árbol: media cara afuera, el resto tapado por las ramas */
+    /* atrás se ve más chico (perspectiva): la cabeza queda más abajo y más pequeña */
+    const kz = 1 + Math.min(0, B[1]) * .0062, HY = ({ 1: -66, 2: -83, 3: -74, 4: -62 }[k] || -66) * kz, R = ({ 1: 13, 2: 12.5, 3: 13.5, 4: 11 }[k] || 12) * kz;
+    const headY = hy + (B[1] + HY) * sc, edge = [-1, -.5, 0, .5, 1].map(f => treeEdge(svg, tst, headY + f * R * sc, dir)).reduce((a, b) => dir > 0 ? Math.min(a, b) : Math.max(a, b)), tilt = -dir * 12;
+    /* los pies van donde la cabeza (inclinada) quede justo en la orilla, un poquito hacia adentro */
+    const PK = [(edge - hx) / sc - dir * R * .08 + HY * Math.sin(tilt * D2R), B[1]];
+    const HAND = { 1: '#6e4325', 2: P.col[st.p.a][0], 3: '#c98a4b', 4: '#f3c9a4' }[k] || '#f3c9a4';
+    const hands = () => {
+      if (st.peekEl) st.peekEl.remove();
+      const g = document.createElementNS('http://www.w3.org/2000/svg', 'g'), f = sc * kz / 1.3;
+      const grip = y => [0, 1, 2].map(i => `<ellipse cx="${(edge + dir * (3 + i * .6) * f).toFixed(1)}" cy="${(y + (i - 1) * 5 * f).toFixed(1)}" rx="${(5.2 * f).toFixed(1)}" ry="${(2.6 * f).toFixed(1)}" fill="${HAND}" stroke="#0005" stroke-width=".8"/>`).join('');
+      g.setAttribute('class', 'peekh'); g.style.opacity = 0;
+      g.innerHTML = grip(headY - R * sc * 1.25) + grip(headY + R * sc * 1.45);
+      svg.querySelector('.gl').appendChild(g); st.peekEl = g;
+    };
+    const unhands = () => { st.peekEl && st.peekEl.remove(); st.peekEl = null; st.w.removeAttribute('clip-path'); };
+    const clipId = 'pk' + Math.random().toString(36).slice(2, 8), Lx = (edge - hx) / sc, Ly = (headY - hy) / sc + R * 1.05;
+    const clipOn = () => {
+      if (!svg.getElementById(clipId)) {
+        const c = document.createElementNS('http://www.w3.org/2000/svg', 'clipPath'); c.id = clipId;
+        c.innerHTML = `<rect x="${(dir > 0 ? Lx - 400 : Lx).toFixed(1)}" y="-400" width="400" height="${(400 + Ly).toFixed(1)}"/>`;
+        svg.querySelector('.cb').appendChild(c);
+      }
+      st.w.setAttribute('clip-path', `url(#${clipId})`);
+    };
+    const at = (o, x) => { o.x = x; o.z = B[1]; };
     return [
       { d: .4, on: () => Math.random() < .5 && sayW(st, '¡Juguemos a las escondidas!'), f: (o, v) => turnTo(o, v, st.th0, face) },
       { d: .9, f: (o, v, el) => walkTo(o, v, el, [0, 0], M, face, 1) },
       { d: .8, on: () => setLayer(st, 1), f: (o, v, el) => walkTo(o, v, el, M, B, face, 1) },
-      { d: 1.5, on: () => sayW(st, '¡Shhh!'), f: (o, v, el) => { turnTo(o, Math.min(1, v * 3), face, 0); o.x = B[0]; o.z = B[1]; o.legL = 8 * Math.sin(el * 9); o.legR = -o.legL; o.armR = o.armL = -30; o.sy = .96; } },
-      { d: .9, f: (o, v) => { o.th = -dir * 25 * eio(v); o.x = B[0] + O * eio(v); o.z = B[1]; o.roll = lean * eio(v); o.ht = dir * 14 * eio(v); o.armR = o.armL = -20; } },
-      { d: 1.3, on: () => sayW(st, pick(['¿Me ves?', '¿Ya me encontraste?', 'Aquí no hay nadie…'])), f: (o, v, el) => { o.th = -dir * 25; o.x = B[0] + O; o.z = B[1]; o.roll = lean + 3 * Math.sin(el * 5); o.ht = dir * 14; o.armR = o.armL = -20 + 6 * Math.sin(el * 8); o.look = true; } },
-      { d: .5, on: () => sayW(st, '¡Aaay!'), f: (o, v) => { o.th = -dir * 25; o.x = B[0] + O; o.z = B[1]; o.roll = lean - dir * 32 * ein(v); o.armR = o.armL = -90 + 30 * Math.sin(v * 40); o.legL = -25 * v; o.legR = 30 * v; o.talk = v; } },
-      { d: .95, on: () => { setLayer(st, 0); puff(st, ['#ffffff', '#e6f2ff', '#7be07b'], 26); bonkTree(st); }, f: (o, v) => { o.th = -dir * 25; o.x = B[0] + O; o.z = B[1]; downPose(o, v, -dir, 94); } },
-      { d: .75, f: (o, v) => { o.th = -dir * 25; o.x = B[0] + O * (1 - eout(v)); o.z = B[1]; upPose(o, v, -dir, 94); } },
-      { d: 1.1, on: () => sayW(st, pick(['¡No vieron nada!', 'Je, je… ¡Feliz Navidad!', 'Eso fue a propósito'])), f: (o, v, el) => { turnTo(o, Math.min(1, v * 2.5), -dir * 25, 0); o.x = B[0]; o.z = B[1]; o.armR = -70 + 10 * Math.sin(el * 14); o.ht = 8; o.talk = Math.abs(Math.sin(el * 15)) * (1 - v); } },
-      { d: .4, f: (o, v) => { turnTo(o, v, 0, -face); o.x = B[0]; o.z = B[1]; } },
-      { d: 1.5, f: (o, v, el) => walkTo(o, v, el, B, [0, 0], -face) },
+      { d: 1.2, on: () => { setLayer(st, 1); sayW(st, '¡Shhh!'); }, f: (o, v, el) => { turnTo(o, Math.min(1, v * 3), face, 0); at(o, B[0]); o.legL = 8 * Math.sin(el * 9); o.legR = -o.legL; o.armR = o.armL = -30; o.sy = .96; } },
+      /* se recorre despacito hasta la orilla y saca media cara; las manitas se agarran de las ramas */
+      { d: 1, on: () => { setLayer(st, 0); clipOn(); hands(); }, f: (o, v, el) => { const e = eio(v); o.th = -dir * 35 * e; at(o, mix(B[0], PK[0], e)); o.roll = tilt * e; o.ht = dir * 16 * e; o.armR = o.armL = -60; o.legL = 6 * Math.sin(el * 12) * (1 - v); if (st.peekEl) st.peekEl.style.opacity = clamp(v * 2 - .6, 0, 1); } },
+      { d: 1.8, on: () => { setLayer(st, 0); clipOn(); if (!st.peekEl) hands(); sayW(st, pick(['¿Me ves?', '¿Ya me encontraste?', 'Aquí no hay nadie…', 'Je, je…'])); }, f: (o, v, el) => {
+        o.th = -dir * (35 + 8 * Math.sin(el * 2.4)); at(o, PK[0] + dir * 3 * Math.max(0, Math.sin(el * 3.1)) ** 4 * 4); o.roll = tilt + 3 * Math.sin(el * 5); o.ht = dir * (16 + 6 * Math.sin(el * 4)); o.armR = o.armL = -60; o.look = true; o.talk = .25 + .25 * Math.max(0, Math.sin(el * 6));
+        if (st.peekEl) { st.peekEl.style.opacity = 1; st.peekEl.setAttribute('transform', `translate(${(dir * 1.2 * Math.sin(el * 9)).toFixed(2)} 0)`); } } },
+      /* se esconde rápido… y se vuelve a asomar */
+      { d: .35, f: (o, v) => { o.th = -dir * 35; at(o, mix(PK[0], PK[0] + dir * R * 1.2, eio(v))); o.roll = tilt; o.ht = dir * 16; o.armR = o.armL = -60; } },
+      { d: .5, f: (o, v) => { o.th = -dir * 35; at(o, mix(PK[0] + dir * R * 1.2, PK[0], eout(v))); o.roll = tilt; o.ht = dir * 16; o.armR = o.armL = -60; o.talk = v; } },
+      { d: .5, on: () => { unhands(); setLayer(st, 1); sayW(st, '¡Aaay!'); }, f: (o, v) => { o.th = -dir * 25; at(o, PK[0]); o.roll = tilt - dir * 32 * ein(v); o.armR = o.armL = -90 + 30 * Math.sin(v * 40); o.legL = -25 * v; o.legR = 30 * v; o.talk = v; } },
+      { d: .95, on: () => { setLayer(st, 0); puff(st, ['#ffffff', '#e6f2ff', '#7be07b'], 26); bonkTree(st); }, f: (o, v) => { o.th = -dir * 25; at(o, PK[0]); downPose(o, v, -dir, 94); } },
+      { d: .75, f: (o, v) => { o.th = -dir * 25; at(o, mix(PK[0], B[0] - dir * 20, eout(v))); upPose(o, v, -dir, 94); } },
+      { d: 1.1, on: () => sayW(st, pick(['¡No vieron nada!', 'Je, je… ¡Feliz Navidad!', 'Eso fue a propósito'])), f: (o, v, el) => { const X = B[0] - dir * 20; turnTo(o, Math.min(1, v * 2.5), -dir * 25, 0); at(o, X); o.armR = -70 + 10 * Math.sin(el * 14); o.ht = 8; o.talk = Math.abs(Math.sin(el * 15)) * (1 - v); } },
+      { d: .4, f: (o, v) => { turnTo(o, v, 0, -face); at(o, B[0] - dir * 20); } },
+      { d: 1.5, f: (o, v, el) => walkTo(o, v, el, [B[0] - dir * 20, B[1]], [0, 0], -face) },
       { d: .45, f: (o, v) => turnTo(o, v, -face, st.th0) }
     ];
   },
@@ -1225,7 +1272,7 @@ function pose(st, now) {
         ({ th, x, y, z, roll, sx, sy, armR, armL, legL, legR, ht, talk, look } = o); hyX = o.hy;
       }
     }
-    if (u >= 1) { if (a.ph) setLayer(st, 0); st.act = null; st.next = now + 5000 + Math.random() * 5500; }
+    if (u >= 1) { if (a.ph) setLayer(st, 0); if (st.peekEl) { st.peekEl.remove(); st.peekEl = null; } st.w.removeAttribute('clip-path'); st.act = null; st.next = now + 5000 + Math.random() * 5500; }
   }
   /* la cabeza se atrasa al girar rápido (inercia) y luego alcanza al cuerpo */
   const w = ((th - st.lastTh) % 360 + 540) % 360 - 180; st.lastTh = th;
